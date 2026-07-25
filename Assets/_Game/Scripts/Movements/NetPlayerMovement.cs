@@ -280,7 +280,7 @@ namespace ProjectAI.Movements
                 int index = (sequenceToReSimulate % BUFFER_SIZE + BUFFER_SIZE) % BUFFER_SIZE;
                 SInputPayload input = clientInputBuffer[index];
 
-                ApplyPhysics(input.InputVector);
+                ApplyPhysics(input.InputVector, true);
 
                 clientStateBuffer[index] = new SStatePayload
                 {
@@ -312,22 +312,12 @@ namespace ProjectAI.Movements
                 input.Normalize();
             }
 
-            // 좌우 이동에 따른 바라보는 방향 갱신 (위/아래 이동시는 기존 방향 유지)
-            if (input.x > 0.01f)
-            {
-                base.NetIsFacingRight.Value = true;
-            }
-            else if (input.x < -0.01f)
-            {
-                base.NetIsFacingRight.Value = false;
-            }
-
             currentMoveInput = input;
         }
         #endregion
 
         #region Private Methods
-        private void ApplyPhysics(Vector2 inputVector)
+        private void ApplyPhysics(Vector2 inputVector, bool isReSimulating = false)
         {
             // 스킬 시전 중(Casting)이거나 기절(Stunned) 상태일 때는 실제 물리 이동 속도를 0으로 차단합니다.
             if (!canMove)
@@ -335,10 +325,21 @@ namespace ProjectAI.Movements
                 inputVector = Vector2.zero;
             }
 
-            // [Review Fix] 애니메이션 속도를 실제 물리 입력(inputVector)과 즉시 연동하여 스킬 해제 후 WASD 지속 누름 시 슬라이딩 결함 원천 방지
-            if (IsOwner)
+            // [Review Fix] 애니메이션 속도 및 바라보는 방향을 실제 물리 입력(inputVector)과 즉시 연동
+            // (스킬 해제 직후 WASD 지속 누름 시 슬라이딩 및 문워크 결함 원천 방지)
+            // ReSimulate 중에는 과거 프레임 패킷에 의한 NetworkVariable 중복 덮어쓰기를 방지합니다.
+            if (IsOwner && !isReSimulating)
             {
                 base.NetAnimVelocity.Value = inputVector * (moveSpeed * currentMoveSpeedModifier);
+
+                if (inputVector.x > 0.01f)
+                {
+                    base.NetIsFacingRight.Value = true;
+                }
+                else if (inputVector.x < -0.01f)
+                {
+                    base.NetIsFacingRight.Value = false;
+                }
             }
 
             // [Review Fix] 악의적인 클라이언트의 스피드핵 패킷 변조 방어

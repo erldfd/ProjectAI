@@ -187,5 +187,61 @@ namespace ProjectAI.UIs.Cores
             popup.Hide();
             // 캐싱 구조이므로 요소(Remove)를 파괴하지 않고 숨기기(Hide)만 수행하여 재활용합니다.
         }
+
+#if UNITY_EDITOR
+        /// <summary>
+        /// [에디터 전용] MPPM_UIFixer가 UIDocument를 껐다 켠 후 호출합니다.
+        /// rootVisualElement가 재생성되면서 소실된 동적 팝업 VisualElement들을
+        /// 새 rootVisualElement에 다시 부착하고, 보이던 팝업은 재바인딩합니다.
+        /// </summary>
+        public void RebuildAfterReset()
+        {
+            if (rootDocument == null)
+            {
+                rootDocument = GetComponent<UIDocument>();
+            }
+
+            if (rootDocument == null || rootDocument.rootVisualElement == null)
+            {
+                Debug.LogWarning("[UIManager] RebuildAfterReset: rootDocument 또는 rootVisualElement가 null입니다.");
+                return;
+            }
+
+            Debug.Log($"<color=cyan>[UIManager]</color> RebuildAfterReset 시작. 캐시된 팝업 수: {cachedPopups.Count}");
+
+            foreach (KeyValuePair<EUIPopupType, AUIPopup> kvp in cachedPopups)
+            {
+                AUIPopup popup = kvp.Value;
+                if (popup.RootElement == null)
+                {
+                    continue;
+                }
+
+                // 새 rootVisualElement에 이미 부착되어 있지 않다면 다시 추가
+                if (popup.RootElement.parent != rootDocument.rootVisualElement)
+                {
+                    rootDocument.rootVisualElement.Add(popup.RootElement);
+                }
+
+                if (popup.IsVisible)
+                {
+                    popup.RootElement.style.display = DisplayStyle.Flex;
+                }
+            }
+
+            // 스택에 쌓여있는 팝업들의 Z-Order(그리기 순서)를 바닥부터 올려주어 순서를 보존합니다.
+            AUIPopup[] stackArray = popupStack.ToArray();
+            for (int i = stackArray.Length - 1; i >= 0; i--)
+            {
+                AUIPopup stackedPopup = stackArray[i];
+                if (stackedPopup != null && stackedPopup.RootElement != null && stackedPopup.IsVisible)
+                {
+                    stackedPopup.RootElement.BringToFront();
+                }
+            }
+
+            Debug.Log("<color=cyan>[UIManager]</color> RebuildAfterReset 완료.");
+        }
+#endif
     }
 }

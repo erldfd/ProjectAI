@@ -5,6 +5,7 @@ using UnityEngine.UIElements;
 using UnityEngine.InputSystem;
 using UnityEngine.InputSystem.LowLevel;
 using ProjectAI.UIs;
+using ProjectAI.UIs.Cores;
 
 namespace ProjectAI.EditorTools
 {
@@ -113,6 +114,16 @@ namespace ProjectAI.EditorTools
                 {
                     lobbyUI.enabled = false;
                     lobbyUI.enabled = true;
+                }
+
+                // [BugFix Note: 2026-07-25]
+                // UIManager는 동적으로 생성한 팝업 VisualElement들을 rootVisualElement에 붙여놓는데,
+                // UIDocument를 껐다 켜면 rootVisualElement가 재생성되면서 동적 팝업이 모두 소실됩니다.
+                // RebuildAfterReset()을 호출하여 캐시된 팝업들을 새 rootVisualElement에 다시 부착합니다.
+                UIManager uiManager = doc.GetComponent<UIManager>();
+                if (uiManager != null)
+                {
+                    uiManager.RebuildAfterReset();
                 }
             }
 
