@@ -116,7 +116,7 @@ namespace ProjectAI.Core.Pooling
                     continue;
                 }
 
-                SetupPool(prefab, 1, true);
+                SetupPool(prefab, 0, true);
             }
         }
 
@@ -157,7 +157,9 @@ namespace ProjectAI.Core.Pooling
         }
 
         /// <summary>
-        /// 특정 프리팹의 풀을 설정하고 초기 개수만큼 생성합니다.
+        /// 특정 프리팹의 풀을 설정합니다.
+        /// 핸들러 등록은 서버/클라이언트 공통, 사전 인스턴스 생성은 서버 전용으로 수행합니다.
+        /// 클라이언트는 NGO의 PrefabPoolHandler 콜백(Instantiate/Destroy)을 통해 자동 풀링됩니다.
         /// </summary>
         public void SetupPool(NetworkObject prefab, int initialSize, bool shouldExpandWhenEmpty = true)
         {
@@ -179,13 +181,18 @@ namespace ProjectAI.Core.Pooling
 
             RegisterPrefabHandlers();
 
-            for (int i = 0; i < initialSize; i++)
+            // 사전 인스턴스 생성은 서버에서만 수행합니다.
+            // 클라이언트에서 미스폰 NetworkObject를 사전 생성하면 NGO 내부 오브젝트 테이블과 ID 충돌이 발생합니다.
+            if (GameStatics.IsServerAuthorized)
             {
-                NetworkObject instance = CreateInstance(prefab);
-                instance.gameObject.hideFlags = ShouldShowHiddenPoolObjects ? HideFlags.None : HideFlags.HideInHierarchy;
-                instance.gameObject.SetActive(false);
-                poolData.Queue.Enqueue(instance);
-                instanceToPrefabMap.Add(instance, prefab);
+                for (int i = 0; i < initialSize; i++)
+                {
+                    NetworkObject instance = CreateInstance(prefab);
+                    instance.gameObject.hideFlags = ShouldShowHiddenPoolObjects ? HideFlags.None : HideFlags.HideInHierarchy;
+                    instance.gameObject.SetActive(false);
+                    poolData.Queue.Enqueue(instance);
+                    instanceToPrefabMap.Add(instance, prefab);
+                }
             }
         }
 
@@ -276,7 +283,9 @@ namespace ProjectAI.Core.Pooling
         }
 
         /// <summary>
-        /// 서버 또는 호스트 환경에서 명시적으로 오브젝트를 풀에 반환할 때 호출합니다.
+        /// 서버에서 네트워크 오브젝트를 디스폰하고 풀에 반환합니다.
+        /// Despawn(true) 호출 시 INetworkPrefabInstanceHandler.Destroy 콜백이 서버/클라이언트 양쪽에서
+        /// 트리거되어 ReturnNetworkObjectInternal을 통해 풀에 비활성화 반환됩니다.
         /// </summary>
         public void ReturnNetworkObject(NetworkObject instance)
         {
@@ -284,8 +293,8 @@ namespace ProjectAI.Core.Pooling
 
             if (instance.IsSpawned)
             {
-                // 스폰된 상태라면 서버만 Despawn을 호출할 수 있습니다. 
-                // 클라이언트는 서버의 Despawn 메시지를 받아 NGO 콜백으로 자동 처리됩니다.
+                // Despawn(true)는 핸들러가 등록된 경우 Object.Destroy 대신 PrefabPoolHandler.Destroy를 호출합니다.
+                // 이를 통해 서버/클라이언트 양쪽에서 풀 반환이 자동 처리됩니다.
                 if (GameStatics.IsServerAuthorized)
                 {
                     instance.Despawn(true);
@@ -340,7 +349,11 @@ namespace ProjectAI.Core.Pooling
             // 폴더 대신 하이어라키 숨김 방식을 사용하여 NGO 제약을 회피합니다.
             instance.gameObject.hideFlags = ShouldShowHiddenPoolObjects ? HideFlags.None : HideFlags.HideInHierarchy;
             instance.gameObject.SetActive(false);
-            poolData.Queue.Enqueue(instance);
+
+            if (!poolData.Queue.Contains(instance))
+            {
+                poolData.Queue.Enqueue(instance);
+            }
         }
     }
 }

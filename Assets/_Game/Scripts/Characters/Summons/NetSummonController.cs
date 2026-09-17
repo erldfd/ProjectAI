@@ -187,6 +187,47 @@ namespace ProjectAI.Characters.Summons
             Debug.Log($"<color=cyan>[NetSummonController]</color> 필드 소환수({ActiveSummons.Count}마리) 스탯 실시간 동기화 완료 (BonusAttack: +{bonusAttack}, BonusHealth: +{bonusHealth})");
         }
 
+        public override void OnNetworkSpawn()
+        {
+            base.OnNetworkSpawn();
+            
+            if (GameStatics.IsServerAuthorized && GameStatics.NetworkManager != null && GameStatics.NetworkManager.SceneManager != null)
+            {
+                GameStatics.NetworkManager.SceneManager.OnSceneEvent += OnSceneEvent;
+            }
+        }
+
+        private void OnSceneEvent(SceneEvent sceneEvent)
+        {
+            if (!GameStatics.IsServerAuthorized)
+            {
+                return;
+            }
+
+            // 씬 로드가 시작될 때 기존 소환수 일괄 제거
+            if (sceneEvent.SceneEventType == SceneEventType.Load)
+            {
+                ClearAllSummons();
+            }
+        }
+
+        public void ClearAllSummons()
+        {
+            Assert.IsTrue(GameStatics.IsServerAuthorized, "[NetSummonController] ClearAllSummons는 서버에서만 호출되어야 합니다.");
+
+            if (!GameStatics.IsServerAuthorized)
+            {
+                return;
+            }
+
+            for (int i = ActiveSummons.Count - 1; i >= 0; i--)
+            {
+                DespawnSummon(ActiveSummons[i].SummonNetworkObjectId);
+            }
+
+            ActiveSummons.Clear();
+        }
+
         private void Update()
         {
             if (!GameStatics.IsServerAuthorized)
@@ -217,13 +258,15 @@ namespace ProjectAI.Characters.Summons
 
         public override void OnNetworkDespawn()
         {
+            if (GameStatics.IsServerAuthorized && GameStatics.NetworkManager != null && GameStatics.NetworkManager.SceneManager != null)
+            {
+                GameStatics.NetworkManager.SceneManager.OnSceneEvent -= OnSceneEvent;
+            }
+
             // 플레이어 접속 종료/파괴 시 맵에 남은 소환수 고아 방지
             if (GameStatics.IsServerAuthorized)
             {
-                for (int i = ActiveSummons.Count - 1; i >= 0; i--)
-                {
-                    DespawnSummon(ActiveSummons[i].SummonNetworkObjectId);
-                }
+                ClearAllSummons();
             }
 
             base.OnNetworkDespawn();
@@ -232,7 +275,6 @@ namespace ProjectAI.Characters.Summons
         private void DespawnSummon(ulong objId)
         {
             Assert.IsTrue(GameStatics.IsServerAuthorized, "[NetSummonController] DespawnSummon은 서버에서만 호출되어야 합니다.");
-
             Assert.IsNotNull(GameStatics.NetworkManager, "[NetSummonController] DespawnSummon: NetworkManager가 null입니다.");
             Assert.IsNotNull(GameStatics.NetworkManager.SpawnManager, "[NetSummonController] DespawnSummon: SpawnManager가 null입니다.");
 
